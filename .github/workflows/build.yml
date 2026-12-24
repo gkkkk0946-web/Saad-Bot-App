@@ -1,0 +1,74 @@
+name: Build Android APK from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+env:
+  ZIP_NAME: Saad-Bot-Android-Project-Fixed-v2.zip
+  APP_DIR: build_src/Saad-Bot-Android-Project
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          set -e
+          test -f "$ZIP_NAME"
+          unzip -q "$ZIP_NAME" -d build_src
+          ls -la "$APP_DIR"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+
+      - name: Show Flutter version
+        run: flutter --version
+
+      - name: Generate Android V2 scaffold
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -e
+          mkdir -p /tmp/saad-icons
+          cp -a android/app/src/main/res/mipmap-* /tmp/saad-icons/
+          flutter create --platforms=android --project-name=saad_bot --org=com.saadbot /tmp/saad-android-scaffold
+          rm -rf android
+          cp -a /tmp/saad-android-scaffold/android ./android
+          cp -a /tmp/saad-icons/. android/app/src/main/res/
+          sed -i 's|android:label="[^"]*"|android:label="saad#⚔️#bot"|' android/app/src/main/AndroidManifest.xml
+
+      - name: Verify Android embedding V2
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -e
+          grep -q 'flutterEmbedding' android/app/src/main/AndroidManifest.xml
+          grep -q 'android:value="2"' android/app/src/main/AndroidManifest.xml
+          test -f android/build.gradle -o -f android/build.gradle.kts
+          test -f android/settings.gradle -o -f android/settings.gradle.kts
+          find android/app/src/main -name 'MainActivity.*'
+          grep -n 'android:label' android/app/src/main/AndroidManifest.xml
+
+      - name: Get Flutter dependencies
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter pub get
+
+      - name: Build debug APK
+        working-directory: ${{ env.APP_DIR }}
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: saad-bot-debug-apk
+          path: build_src/Saad-Bot-Android-Project/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
